@@ -46,7 +46,7 @@ jobs:
         as_cran: ${{ true }}
         run_vignettes: ${{ true }}
         has_testthat: ${{ true }}
-        run_covr: ${{ true }}
+        run_covr: ${{ false }}
         run_pkgdown: ${{ false }}
         has_runit: ${{ false }}
         has_latex: ${{ false }}
