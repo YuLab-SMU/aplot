@@ -1,3 +1,7 @@
+# aplot 0.3.2.001
+
++ fixed discrete axis alignment onto continuous subplot scales (2026-12-27, Sun, #35, #54)
+
 # aplot 0.3.2
 
 + add `as_grob.gglist()` method to keep `gglist` objects compatible with `cowplot::plot_grid()` and downstream helpers that dispatch through `cowplot::as_grob()` (2026-09-24, Thu)
