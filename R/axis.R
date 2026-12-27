@@ -193,14 +193,53 @@ ggplot_add.axisAlign <- function(object, plot, object_name, ...) {
     ggplot_add(scale_lim, plot, object_name, ...)
 }
 
+is_discrete_limits <- function(limits) {
+    is.character(limits) || is.factor(limits) || is.logical(limits)
+}
+
 set_scale_limits <- function(scales, limits, expand, continuous_limits = NULL){
+    if (is_discrete_limits(limits) && !isTRUE(scales$is_discrete())) {
+        if (!is.null(continuous_limits)) {
+            limits <- transform_continuous_limits(scales, continuous_limits)
+            expand <- c(0, 0)
+        } else if (length(limits) > 0) {
+            limits <- transform_continuous_limits(scales, c(1, length(limits)))
+            expand <- c(0, 0.6)
+        } else {
+            limits <- NULL
+        }
+    }
     scales$limits <- limits
-    if (!is.null(continuous_limits) && !is.numeric(limits)) {
+    if (!is.null(continuous_limits) && is_discrete_limits(limits)) {
         scales$continuous_limits <- continuous_limits
         expand <- c(0, 0)
     }
     scales$expand <- expand
     return(scales)
+}
+
+transform_continuous_limits <- function(scales, limits) {
+    trans <- if (is.function(scales$get_transformation)) {
+        scales$get_transformation()
+    } else {
+        scales$trans
+    }
+    if (!is.null(trans) && !identical(trans$name, "identity") && is.function(trans$transform)) {
+        transformed <- suppressWarnings(trans$transform(limits))
+        if (any(!is.finite(transformed))) {
+            transformed[!is.finite(transformed)] <- NA_real_
+        }
+        if (length(transformed) == 2 && !anyNA(transformed) && transformed[1] > transformed[2]) {
+            transformed <- rev(transformed)
+        } else if (length(transformed) == 2 && anyNA(transformed)) {
+            probe <- suppressWarnings(trans$transform(c(1, 2)))
+            if (length(probe) == 2 && all(is.finite(probe)) && probe[1] > probe[2]) {
+                transformed <- rev(transformed)
+            }
+        }
+        return(transformed)
+    }
+    limits
 }
 
 get_continuous_limits <- function(gb, axis) {
