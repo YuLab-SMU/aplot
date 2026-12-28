@@ -226,15 +226,15 @@ set_guide_layout <- function(x,
     )
 }
 
-.apply_guide_layout <- function(plotlist, guide_layout) {
+.apply_guide_layout <- function(plotlist, guide_layout, gb_cache = NULL) {
     if (is.null(guide_layout)) {
         return(plotlist)
     }
 
-    .apply_legend_layout(plotlist, guide_layout$legend)
+    .apply_legend_layout(plotlist, guide_layout$legend, gb_cache = gb_cache)
 }
 
-.apply_legend_layout <- function(plotlist, legend_layout) {
+.apply_legend_layout <- function(plotlist, legend_layout, gb_cache = NULL) {
     if (is.null(legend_layout)) {
         return(plotlist)
     }
@@ -265,7 +265,8 @@ set_guide_layout <- function(x,
     }
 
     for (i in seq_along(plotlist)) {
-        targets <- .guide_layout_targets(plotlist[[i]])
+        cached_gb <- if (!is.null(gb_cache) && length(gb_cache) >= i) gb_cache[[i]] else NULL
+        targets <- .guide_layout_targets(plotlist[[i]], built = cached_gb)
 
         if (length(targets) > 0) {
             guide <- do.call(ggplot2::guide_legend, guide_args)
@@ -506,8 +507,10 @@ set_guide_layout <- function(x,
     out
 }
 
-.guide_layout_targets <- function(plot) {
-    built <- suppressMessages(ggplot2::ggplot_build(plot))
+.guide_layout_targets <- function(plot, built = NULL) {
+    if (is.null(built)) {
+        built <- suppressMessages(ggplot2::ggplot_build(plot))
+    }
     scales <- built$plot$scales$scales
 
     if (length(scales) == 0) {

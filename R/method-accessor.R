@@ -1,8 +1,8 @@
 ##' @method [[ aplot
 ##' @export
 `[[.aplot` <- function(x, i){
-    if(inherits(i, "numeric")){
-       return(x$plotlist[[i]])
+    if (is.numeric(i) && length(i) == 1L && !is.na(i)) {
+       return(x$plotlist[[as.integer(i)]])
     }
     NextMethod()
 }
@@ -10,8 +10,14 @@
 ##' @method [ aplot
 ##' @export
 `[.aplot` <- function(x, i, j, ...){
-    if (inherits(i, "numeric") && inherits(i, "numeric")){
-       return(x[[x$layout[i, j]]])
+    if (is.numeric(i) && is.numeric(j) &&
+        length(i) == 1L && length(j) == 1L &&
+        !is.na(i) && !is.na(j)) {
+       idx <- x$layout[as.integer(i), as.integer(j)]
+       if (is.na(idx)) {
+           return(NULL)
+       }
+       return(x[[idx]])
     }
     NextMethod()
 }
@@ -19,12 +25,12 @@
 ##' @method [[<- aplot
 ##' @export
 `[[<-.aplot` <- function(x, i, value){
-    if (inherits(i, "numeric")){
-       if(!inherits(value, 'ggplot')){
+    if (is.numeric(i) && length(i) == 1L && !is.na(i)) {
+       if (!.is_ggplot(value)) {
            stop('The value should be a ggplot object.')
        }
-       
-       x$plotlist[[i]] <- value
+
+       x$plotlist[[as.integer(i)]] <- value
        return(x)
     }
     x <- NextMethod(value)
@@ -35,20 +41,19 @@
 ##' @method [<- aplot
 ##' @export
 `[<-.aplot` <- function(x, i, j, value){
-    if (inherits(i, "numeric") && inherits(i, "numeric")){
-       if (!inherits(value, 'ggplot')){
+    if (is.numeric(i) && is.numeric(j) &&
+        length(i) == 1L && length(j) == 1L &&
+        !is.na(i) && !is.na(j)) {
+       if (!.is_ggplot(value)) {
            stop('The value should be a ggplot object.')
-       }else if (is.na(x$layout[i, j])){
-           stop(paste0('The subplot which local in row ', i, 
-                       ' and col ', j, 
+       } else if (is.na(x$layout[as.integer(i), as.integer(j)])) {
+           stop(paste0('The subplot which local in row ', i,
+                       ' and col ', j,
                        ' is NULL, it can not be replaced.'))
        }
-       x[[x$layout[i, j]]] <- value
+       x[[x$layout[as.integer(i), as.integer(j)]]] <- value
        return(x)
     }
     x <- NextMethod(value)
     return(x)
 }
-
-
-

@@ -58,30 +58,87 @@ as.patchwork <- function(x,
     }
     width <- x$width
     height <- x$height
-    if(align == "x" || align == "xy"){
-        for (ind in seq(length(x$layout[, x$main_col]))) {
-            i <- x$layout[,x$main_col][ind]
-            if (is.na(i)) next
-            if (i == 1) next
-            x[[i]] <- suppressMessages(x[[i]] + xlim2(mp))
-            x <- adjust_coord(x, i, ind, type = "height")
+    gb_cache <- vector("list", length(x$plotlist))
+    get_gb <- function(idx) {
+        if (is.null(gb_cache[[idx]])) {
+            gb_cache[[idx]] <<- ggplot2::ggplot_build(x[[idx]])
+        }
+        gb_cache[[idx]]
+    }
+
+    if (align == "x" || align == "xy") {
+        col_slots <- x$layout[, x$main_col]
+        col_valid <- which(!is.na(col_slots))
+        ## If any plot in main_col is a ggtree whose taxon axis is 'x' (e.g. flipped/dendrogram),
+        ## use it as the canonical x-axis reference so main plot and siblings all align to the full tree.
+        x_anchor <- 1L
+        for (ind in col_valid) {
+            pid <- as.integer(col_slots[ind])
+            if (identical(.ggtree_taxon_axis(x[[pid]]), "x")) {
+                x_anchor <- pid
+                break
+            }
+        }
+        x_spec <- axis_align(gg = x[[x_anchor]], axis = "x", gb = get_gb(x_anchor))
+        need_coord_x <- is.coord_fixed(x[[1]]) && isTRUE(getOption("ajust_coord", default = TRUE))
+
+        for (ind in col_valid) {
+            i <- as.integer(col_slots[ind])
+            if (i == x_anchor) next
+            spec_i <- x_spec
+            spec_i$target_gb <- get_gb(i)
+            x[[i]] <- suppressMessages(x[[i]] + spec_i)
+            gb_cache[i] <- list(NULL)
+            if (i == 1L) {
+                mp <- x[[1L]]
+            }
+            if (i != 1L) {
+                sub_gb <- if (need_coord_x && !is.coord_fixed(x[[i]])) get_gb(i) else NULL
+                x <- adjust_coord(x, i, ind, type = "height", gb = sub_gb)
+                if (!is.null(sub_gb)) gb_cache[i] <- list(NULL)
+            }
         }
     }
-    
-    if(align == "y" || align == "xy"){
-        for (ind in seq(length(x$layout[x$main_row,]))) {
-            i <- x$layout[x$main_row,][ind]
-            if(is.na(i)) next
-            if (i == 1) next
-            x[[i]] <- suppressMessages(x[[i]] + ylim2(mp))
-            x <- adjust_coord(x, i, ind, type = "width")
+
+    if (align == "y" || align == "xy") {
+        row_slots <- x$layout[x$main_row, ]
+        row_valid <- which(!is.na(row_slots))
+        ## If any plot in main_row is a ggtree whose taxon axis is 'y',
+        ## use it as the canonical y-axis reference (fixes both `heatmap %>% insert_left(tree)`
+        ## with subset/layer-aes heatmaps and `tree %>% insert_right(heatmap)`).
+        y_anchor <- 1L
+        for (ind in row_valid) {
+            pid <- as.integer(row_slots[ind])
+            if (identical(.ggtree_taxon_axis(x[[pid]]), "y")) {
+                y_anchor <- pid
+                break
+            }
+        }
+        y_spec <- axis_align(gg = x[[y_anchor]], axis = "y", gb = get_gb(y_anchor))
+        need_coord_y <- is.coord_fixed(x[[1]]) && isTRUE(getOption("ajust_coord", default = TRUE))
+
+        for (ind in row_valid) {
+            i <- as.integer(row_slots[ind])
+            if (i == y_anchor) next
+            spec_i <- y_spec
+            spec_i$target_gb <- get_gb(i)
+            x[[i]] <- suppressMessages(x[[i]] + spec_i)
+            gb_cache[i] <- list(NULL)
+            if (i == 1L) {
+                mp <- x[[1L]]
+            }
+            if (i != 1L) {
+                sub_gb <- if (need_coord_y && !is.coord_fixed(x[[i]])) get_gb(i) else NULL
+                x <- adjust_coord(x, i, ind, type = "width", gb = sub_gb)
+                if (!is.null(sub_gb)) gb_cache[i] <- list(NULL)
+            }
         }
     }
 
     if (is.coord_fixed(mp)){
         width <- height <- NULL
     }
-    
+
     spacing_spec <- .resolve_panel_spacing(x)
     guide_area_spec <- .resolve_guide_area(x)
     guide_layout_spec <- .resolve_guide_layout(x)
@@ -104,7 +161,7 @@ as.patchwork <- function(x,
         }
     }
     plotlist <- x$plotlist
-    plotlist <- .apply_guide_layout(plotlist, guide_layout_spec)
+    plotlist <- .apply_guide_layout(plotlist, guide_layout_spec, gb_cache = gb_cache)
     guides <- getOption('aplot_guides', default="collect")
     manual_guides <- NULL
     if (identical(guides, "collect") && !is.null(guide_area_spec)) {

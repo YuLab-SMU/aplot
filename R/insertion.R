@@ -64,37 +64,8 @@ insert_lr <- function(.data, plot, width,  side) {
         .data$width <- c(.data$width, width)
         .data$layout <- cbind(.data$layout, new_col)
     }
-    
-    if (is.ggtree(plot)) { ## re-order based on the tree
-        selected <- .data$layout[.data$main_row,]
-        selected <- selected[!is.na(selected)]
-        selected <- selected[selected != .data$n]
-        for (i in selected) {
-            if (is.coord_flip(.data$plotlist[[i]])) {
-                xvar <- ggfun::get_aes_var(.data$plotlist[[i]]$mapping, 'x')
-                lvs <- rev(get_taxa_order(plot))
 
-                axis_trans <- list(
-                    aes(x = factor(.data[[xvar]], 
-                                   levels = lvs)), ## c(.data[[xvar]][!.data[[xvar]] %in% lvs], lvs))),
-                    xlab(.data$plotlist[[i]]$labels$x)
-                )
-               
-            } else {
-                yvar <- ggfun::get_aes_var(.data$plotlist[[i]]$mapping, 'y')
-                lvs = rev(get_taxa_order(plot))
-
-                axis_trans <- list(
-                    aes(y = factor(.data[[yvar]], 
-                                   levels = lvs)), ## c(.data[[yvar]][!.data[[yvar]] %in% lvs], lvs))),
-                    ylab(.data$plotlist[[i]]$labels$y)
-                )
-            }
-            .data$plotlist[[i]] <- .data$plotlist[[i]] + axis_trans
-        }
-    }
-    
-    .data$plotlist[[.data$n]] = plot 
+    .data$plotlist[[.data$n]] <- plot
     .data
 
 }
@@ -134,44 +105,6 @@ insert_tb <- function(.data, plot, height, side) {
         .data$layout <- rbind(.data$layout, new_row)
     }
 
-    
-    if (is.ggtree(plot)) { ## re-order based on the tree
-        selected <- .data$layout[,.data$main_col]
-        selected <- selected[!is.na(selected)]
-        selected <- selected[selected != .data$n]
-
-        for (i in selected) {
-            if (is.coord_flip(.data$plotlist[[i]])) {
-                yvar <- ggfun::get_aes_var(.data$plotlist[[i]]$mapping, 'y')
-                lvs = rev(get_taxa_order(plot))
-
-                axis_trans <- list(
-                    aes(y = factor(.data[[yvar]], 
-                                   levels = lvs)), ## c(.data[[yvar]][!.data[[yvar]] %in% lvs], lvs))),
-                    ylab(.data$plotlist[[i]]$labels$y)
-                )
-            } else {
-                xvar <- ggfun::get_aes_var(.data$plotlist[[i]]$mapping, 'x')
-                lvs <- rev(get_taxa_order(plot))
-
-                axis_trans <- list(
-                    aes(x = factor(.data[[xvar]], 
-                                   levels = lvs)), ## c(.data[[xvar]][!.data[[xvar]] %in% lvs], lvs))),
-                    xlab(.data$plotlist[[i]]$labels$x)
-                )
-            }
-            .data$plotlist[[i]] <- .data$plotlist[[i]] + axis_trans
-        }
-
-        ## for (i in selected) {
-        ##     xvar <- rvcheck::get_aes_var(.data$plotlist[[i]]$mapping, 'x')
-        ##     .data$plotlist[[i]] <- .data$plotlist[[i]] + 
-        ##         aes(x = factor(.data[[xvar]], 
-        ##                        levels = rev(get_taxa_order(plot)))) +
-        ##         xlab(.data$plotlist[[i]]$labels$x)
-        ## }
-    }
-    
-    .data$plotlist[[.data$n]] <- plot 
+    .data$plotlist[[.data$n]] <- plot
     .data
 }
