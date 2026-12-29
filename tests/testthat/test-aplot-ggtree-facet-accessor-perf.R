@@ -104,19 +104,43 @@ test_that("insert_left and insert_right align ggtree symmetrically with layer-ae
     expect_equal(unname(gb_sub_from_tree$layout$panel_params[[1]]$y$continuous_range),
                  unname(tree_yr), tolerance = 1e-10)
 
-    ## Top/bottom alignment with dendrogram / flipped ggtree
-    p_dendro <- ggtree::ggtree(tr, layout = "dendrogram")
-    sub_x_df <- data.frame(genome = sub_taxa, score = seq_along(sub_taxa), stringsAsFactors = FALSE)
-    p_bar_x <- ggplot2::ggplot(sub_x_df) +
-        ggplot2::geom_col(ggplot2::aes(x = genome, y = score))
+    ## Top/bottom alignment with dendrogram across n = 4, 6, 8, 10, 12 (asserting exact continuous_range equality!)
+    for (n_tip in c(4L, 6L, 8L, 10L, 12L)) {
+        tr_n <- ape::rtree(n_tip)
+        p_dendro <- ggtree::ggtree(tr_n, layout = "dendrogram")
+        d_order <- rev(aplot:::get_taxa_order(p_dendro))
+        keep_n <- d_order[seq(1L, n_tip, by = 2L)]
+        sub_x_df <- data.frame(genome = keep_n, score = seq_along(keep_n), stringsAsFactors = FALSE)
+        p_bar_x <- ggplot2::ggplot(sub_x_df) +
+            ggplot2::geom_col(ggplot2::aes(x = genome, y = score))
 
-    ap_top <- insert_top(p_bar_x, p_dendro, height = 0.4)
-    ap_bot <- insert_bottom(p_dendro, p_bar_x, height = 2.0)
-    expect_s3_class(patchwork::patchworkGrob(as.patchwork(ap_top)), "gtable")
-    expect_s3_class(patchwork::patchworkGrob(as.patchwork(ap_bot)), "gtable")
+        pw_top <- as.patchwork(insert_top(p_bar_x, p_dendro, height = 0.4))
+        pw_bot <- as.patchwork(insert_bottom(p_dendro, p_bar_x, height = 2.0))
+        expect_s3_class(patchwork::patchworkGrob(pw_top), "gtable")
+        expect_s3_class(patchwork::patchworkGrob(pw_bot), "gtable")
+
+        ## Extract aligned subplots inside patchwork and verify exact x continuous_range match
+        gb_top_dendro <- ggplot2::ggplot_build(pw_top$patches$plots[[1L]])
+        gb_top_bar <- ggplot2::ggplot_build(pw_top)
+        expect_identical(gb_top_bar$layout$panel_params[[1L]]$x$limits, d_order)
+        expect_equal(
+            unname(gb_top_bar$layout$panel_params[[1L]]$x$continuous_range),
+            unname(gb_top_dendro$layout$panel_params[[1L]]$x$continuous_range),
+            tolerance = 1e-8
+        )
+
+        gb_bot_dendro <- ggplot2::ggplot_build(pw_bot$patches$plots[[1L]])
+        gb_bot_bar <- ggplot2::ggplot_build(pw_bot)
+        expect_identical(gb_bot_bar$layout$panel_params[[1L]]$x$limits, d_order)
+        expect_equal(
+            unname(gb_bot_bar$layout$panel_params[[1L]]$x$continuous_range),
+            unname(gb_bot_dendro$layout$panel_params[[1L]]$x$continuous_range),
+            tolerance = 1e-8
+        )
+    }
 })
 
-test_that("multi-panel free-scale facets align per panel without dropping panels 2..K (ProjectYulab #9)", {
+test_that("multi-panel free-scale facets match by facet values across reordered levels and unequal panel counts", {
     df_tile <- rbind(
         expand.grid(Sample = c("S1", "S2", "S3"), OTU = c("O1", "O2"), time = "Early", stringsAsFactors = FALSE),
         expand.grid(Sample = c("S4", "S5", "S6", "S7"), OTU = c("O1", "O2"), time = "Mid", stringsAsFactors = FALSE),
@@ -124,7 +148,6 @@ test_that("multi-panel free-scale facets align per panel without dropping panels
     )
     df_tile$Abundance <- seq_len(nrow(df_tile))
 
-    ## Top bar plot misses sample S5 in Mid and reverses order in Late
     df_bar <- data.frame(
         Sample = c("S1", "S2", "S3", "S4", "S6", "S7", "S9", "S8"),
         time = c("Early", "Early", "Early", "Mid", "Mid", "Mid", "Late", "Late"),
@@ -154,6 +177,74 @@ test_that("multi-panel free-scale facets align per panel without dropping panels
 
     ap <- insert_top(p1, p2, height = 0.35)
     expect_s3_class(patchwork::patchworkGrob(as.patchwork(ap)), "gtable")
+
+    ## Reordered factor levels on target (Mid, Early) vs character on anchor (Early, Mid)
+    df_anchor_2 <- rbind(
+        expand.grid(Sample = c("S1", "S2"), OTU = c("O1", "O2"), time = "Early", stringsAsFactors = FALSE),
+        expand.grid(Sample = c("S3", "S4", "S5"), OTU = c("O1", "O2"), time = "Mid", stringsAsFactors = FALSE)
+    )
+    df_anchor_2$v <- seq_len(nrow(df_anchor_2))
+    p_anc <- ggplot2::ggplot(df_anchor_2, ggplot2::aes(Sample, OTU, fill = v)) +
+        ggplot2::geom_tile() +
+        ggplot2::facet_wrap(~time, scales = "free_x")
+
+    df_tgt_reord <- data.frame(
+        Sample = c("S1", "S2", "S3", "S4", "S5"),
+        y = 1:5,
+        time = factor(c("Early", "Early", "Mid", "Mid", "Mid"), levels = c("Mid", "Early"))
+    )
+    p_tgt <- ggplot2::ggplot(df_tgt_reord, ggplot2::aes(Sample, y)) +
+        ggplot2::geom_col() +
+        ggplot2::facet_wrap(~time, scales = "free_x")
+
+    gb_reord <- ggplot2::ggplot_build(p_tgt + xlim2(p_anc))
+    ## Panel 1 is Mid -> S3, S4, S5; Panel 2 is Early -> S1, S2
+    expect_identical(gb_reord$layout$panel_params[[1L]]$x$limits, c("S3", "S4", "S5"))
+    expect_identical(gb_reord$layout$panel_params[[2L]]$x$limits, c("S1", "S2"))
+
+    ## Subset of panels on target (target only has Mid, missing Early -> aligns Mid instead of falling back to Early!)
+    p_tgt_sub <- ggplot2::ggplot(df_tgt_reord[df_tgt_reord$time == "Mid", ], ggplot2::aes(Sample, y)) +
+        ggplot2::geom_col() +
+        ggplot2::facet_wrap(~time, scales = "free_x", drop = TRUE)
+    gb_sub <- ggplot2::ggplot_build(p_tgt_sub + xlim2(p_anc))
+    expect_identical(gb_sub$layout$panel_params[[1L]]$x$limits, c("S3", "S4", "S5"))
+
+    ## Unmatched extra panel on target warns and keeps its own limits instead of falling back to panel 1
+    df_tgt_extra <- rbind(
+        df_tgt_reord,
+        data.frame(Sample = c("S8", "S9"), y = 6:7, time = factor("FollowUp", levels = c("Mid", "Early", "FollowUp")))
+    )
+    p_tgt_extra <- ggplot2::ggplot(df_tgt_extra, ggplot2::aes(Sample, y)) +
+        ggplot2::geom_col() +
+        ggplot2::facet_wrap(~time, scales = "free_x")
+    expect_warning(
+        gb_extra <- ggplot2::ggplot_build(p_tgt_extra + xlim2(p_anc)),
+        "not present in reference plot"
+    )
+    expect_identical(gb_extra$layout$panel_params[[1L]]$x$limits, c("S3", "S4", "S5"))
+    expect_identical(gb_extra$layout$panel_params[[2L]]$x$limits, c("S1", "S2"))
+    expect_identical(gb_extra$layout$panel_params[[3L]]$x$limits, c("S8", "S9"))
+})
+
+test_that("continuous anchor aligns onto discrete target subplot without losing trained levels", {
+    pd <- ggplot2::ggplot(data.frame(g = factor(c("a", "b", "c", "d")), y = 1:4), ggplot2::aes(g, y)) +
+        ggplot2::geom_col()
+    pc_inner <- ggplot2::ggplot(data.frame(x = c(1.5, 3.5), y = c(1, 2)), ggplot2::aes(x, y)) +
+        ggplot2::geom_point()
+    gb_inner <- ggplot2::ggplot_build(pd + xlim2(pc_inner))
+    expect_identical(gb_inner$layout$panel_params[[1L]]$x$limits, c("a", "b", "c", "d"))
+    expect_true(all(is.finite(gb_inner$layout$panel_params[[1L]]$x$continuous_range)))
+
+    pc_wide <- ggplot2::ggplot(data.frame(x = c(0, 5), y = c(1, 2)), ggplot2::aes(x, y)) +
+        ggplot2::geom_point()
+    gb_pc_wide <- ggplot2::ggplot_build(pc_wide)
+    gb_wide <- ggplot2::ggplot_build(pd + xlim2(pc_wide))
+    expect_identical(gb_wide$layout$panel_params[[1L]]$x$limits, c("a", "b", "c", "d"))
+    expect_equal(
+        unname(gb_wide$layout$panel_params[[1L]]$x$continuous_range),
+        unname(gb_pc_wide$layout$panel_params[[1L]]$x$continuous_range),
+        tolerance = 1e-10
+    )
 })
 
 test_that("as.patchwork caches ggplot_build calls across multi-track compositions", {

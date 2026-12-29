@@ -1,3 +1,7 @@
+# aplot 0.3.2.002
+
++ generalize bidirectional `ggtree` / discrete axis alignment (including `dendrogram` and layer-level `aes()`), match free-scale facets by facet key values, fix integer/NA subscript accessors, cache `ggplot_build()` per subplot, and defer `insert_*()` factor alignment to `as.patchwork()` so `ap[[i]]` and `align = "none"` preserve original subplots (2026-12-29, Tue, #11, #21, #40, #55)
+
 # aplot 0.3.2.001
 
 + fixed discrete axis alignment onto continuous subplot scales (2026-12-27, Sun, #35, #54)

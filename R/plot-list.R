@@ -130,7 +130,6 @@ plot_list2 <- function(gglist = NULL,
     return(p)
 }
 
-##' @importFrom ggplot2 is.ggplot
 ##' @importFrom ggfun is.ggbreak
 all_ggplot <- function(gglist) {
     for (i in seq_along(gglist)) {

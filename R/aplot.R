@@ -66,11 +66,76 @@ as.patchwork <- function(x,
         gb_cache[[idx]]
     }
 
+    sync_tree_anchor_envelope <- function(x_obj, slot_ids, anchor_id, spec, axis_nm, coord_type, need_coord) {
+        if (is.null(spec$tree_frame) || is.null(spec$discrete_continuous_limits)) {
+            return(x_obj)
+        }
+        base_cr <- spec$discrete_continuous_limits
+        if (length(base_cr) != 2L || !all(is.finite(base_cr))) {
+            return(x_obj)
+        }
+        env_cr <- base_cr
+        sib_crs <- vector("list", length(slot_ids))
+        for (k in seq_along(slot_ids)) {
+            pid <- slot_ids[k]
+            if (pid == anchor_id) next
+            gb_p <- get_gb(pid)
+            p_data_axis <- if (is.coord_flip(x_obj[[pid]])) {
+                if (identical(axis_nm, "x")) "y" else "x"
+            } else {
+                axis_nm
+            }
+            p_sc <- gb_p$layout[[paste0("panel_scales_", p_data_axis)]][[1L]]
+            cr_p <- get_continuous_limits(gb_p, axis = axis_nm, panel_idx = 1L, data_axis = p_data_axis, scale_idx = 1L)
+            if (isTRUE(p_sc$is_discrete()) && length(cr_p) == 2L && all(is.finite(cr_p))) {
+                sib_crs[[k]] <- cr_p
+                env_cr <- c(min(env_cr[1L], cr_p[1L]), max(env_cr[2L], cr_p[2L]))
+            }
+        }
+        if (env_cr[1L] < base_cr[1L] - 1e-12 || env_cr[2L] > base_cr[2L] + 1e-12) {
+            tree_lims <- .discrete_cr_to_tree_limits(spec$tree_frame, env_cr)
+            anc_flipped <- is.coord_flip(x_obj[[anchor_id]])
+            anc_data_axis <- if (anc_flipped) {
+                if (identical(axis_nm, "x")) "y" else "x"
+            } else {
+                axis_nm
+            }
+            anc_sc <- get_gb(anchor_id)$layout[[paste0("panel_scales_", anc_data_axis)]][[1L]]
+            anc_cloned <- if (is.function(anc_sc$clone)) anc_sc$clone() else anc_sc
+            anc_cloned$limits <- tree_lims
+            anc_cloned$expand <- c(0, 0)
+            if (anc_flipped) {
+                anc_cloned <- switch_position(anc_cloned)
+            }
+            x_obj[[anchor_id]] <- suppressMessages(x_obj[[anchor_id]] + anc_cloned)
+            gb_cache[anchor_id] <<- list(NULL)
+
+            spec_env <- spec
+            spec_env$discrete_continuous_limits <- env_cr
+            for (k in seq_along(slot_ids)) {
+                pid <- slot_ids[k]
+                if (pid == anchor_id) next
+                cr_k <- sib_crs[[k]]
+                if (!is.null(cr_k) && (cr_k[1L] > env_cr[1L] + 1e-12 || cr_k[2L] < env_cr[2L] - 1e-12)) {
+                    sp_k <- spec_env
+                    sp_k$target_gb <- get_gb(pid)
+                    x_obj[[pid]] <- suppressMessages(x_obj[[pid]] + sp_k)
+                    gb_cache[pid] <<- list(NULL)
+                    if (pid != 1L && need_coord && !is.coord_fixed(x_obj[[pid]])) {
+                        sub_gb <- get_gb(pid)
+                        ind_slot <- which( (if (identical(axis_nm, "x")) x_obj$layout[, x_obj$main_col] else x_obj$layout[x_obj$main_row, ]) == pid )[1L]
+                        x_obj <- adjust_coord(x_obj, pid, ind_slot, type = coord_type, gb = sub_gb)
+                        gb_cache[pid] <<- list(NULL)
+                    }
+                }
+            }
+        }
+        x_obj
+    }
+
     if (align == "x" || align == "xy") {
         col_slots <- x$layout[, x$main_col]
         col_valid <- which(!is.na(col_slots))
-        ## If any plot in main_col is a ggtree whose taxon axis is 'x' (e.g. flipped/dendrogram),
-        ## use it as the canonical x-axis reference so main plot and siblings all align to the full tree.
         x_anchor <- 1L
         for (ind in col_valid) {
             pid <- as.integer(col_slots[ind])
@@ -98,14 +163,13 @@ as.patchwork <- function(x,
                 if (!is.null(sub_gb)) gb_cache[i] <- list(NULL)
             }
         }
+        x <- sync_tree_anchor_envelope(x, as.integer(col_slots[col_valid]), x_anchor, x_spec, "x", "height", need_coord_x)
+        mp <- x[[1L]]
     }
 
     if (align == "y" || align == "xy") {
         row_slots <- x$layout[x$main_row, ]
         row_valid <- which(!is.na(row_slots))
-        ## If any plot in main_row is a ggtree whose taxon axis is 'y',
-        ## use it as the canonical y-axis reference (fixes both `heatmap %>% insert_left(tree)`
-        ## with subset/layer-aes heatmaps and `tree %>% insert_right(heatmap)`).
         y_anchor <- 1L
         for (ind in row_valid) {
             pid <- as.integer(row_slots[ind])
@@ -133,6 +197,8 @@ as.patchwork <- function(x,
                 if (!is.null(sub_gb)) gb_cache[i] <- list(NULL)
             }
         }
+        x <- sync_tree_anchor_envelope(x, as.integer(row_slots[row_valid]), y_anchor, y_spec, "y", "width", need_coord_y)
+        mp <- x[[1L]]
     }
 
     if (is.coord_fixed(mp)){
