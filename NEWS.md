@@ -1,6 +1,6 @@
 # aplot 0.3.2.002
 
-+ generalize bidirectional `ggtree` / discrete axis alignment (including `dendrogram` and layer-level `aes()`), match free-scale facets by facet key values, fix integer/NA subscript accessors, cache `ggplot_build()` per subplot, and defer `insert_*()` factor alignment to `as.patchwork()` so `ap[[i]]` and `align = "none"` preserve original subplots (2026-12-29, Tue, #11, #21, #40, #55)
++ generalize bidirectional `ggtree` / discrete axis alignment (including `dendrogram`, transformed tree taxon axes such as `scale_y_reverse()` / `scale_y_log10()`, and layer-level `aes()`), match free-scale facets by facet key values, fix integer/NA subscript accessors, cache `ggplot_build()` per subplot without redundant tree-sibling rebuilds, and defer `insert_*()` factor alignment to `as.patchwork()` so `ap[[i]]` and `align = "none"` preserve original subplots (2026-12-30, Wed, #11, #21, #40, #55)
 
 # aplot 0.3.2.001
 

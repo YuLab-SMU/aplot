@@ -252,14 +252,11 @@ axis_align <- function(gg, limits = NULL, axis, gb = NULL) {
     y_mapped <- y_raw
     trans_obj <- NULL
     if (!is.null(y_sc)) {
-        tr_probe <- transform_continuous_limits(y_sc, c(1, 2))
-        if (length(tr_probe) == 2L && all(is.finite(tr_probe)) && !is.null(y_sc$transform)) {
-            trans_obj <- if (is.function(y_sc$get_transformation)) y_sc$get_transformation() else y_sc$trans
-            if (!is.null(trans_obj) && is.function(trans_obj$transform)) {
-                cand <- suppressWarnings(trans_obj$transform(y_raw))
-                if (all(is.finite(cand))) {
-                    y_mapped <- cand
-                }
+        trans_obj <- if (is.function(y_sc$get_transformation)) y_sc$get_transformation() else y_sc$trans
+        if (!is.null(trans_obj) && !identical(trans_obj$name, "identity") && is.function(trans_obj$transform)) {
+            cand <- suppressWarnings(trans_obj$transform(y_raw))
+            if (length(cand) == length(y_raw) && all(is.finite(cand))) {
+                y_mapped <- cand
             }
         }
     }
@@ -293,20 +290,32 @@ axis_align <- function(gg, limits = NULL, axis, gb = NULL) {
     )
 }
 
+## Returns limits in the tree taxon scale's transformed space (which is what
+## ggplot2 ScaleContinuous$limits stores directly on a cloned continuous scale,
+## e.g. c(-6.45, -0.55) under scale_y_reverse() or log10-space bounds under scale_y_log10()).
 .discrete_cr_to_tree_limits <- function(tree_frame, env_disc_cr) {
     n_lvs <- length(tree_frame$discrete_limits)
     s_fac <- tree_frame$s_fac
     mapped_low <- tree_frame$y_min - (1 - env_disc_cr[1L]) / s_fac
     mapped_high <- tree_frame$y_max + (env_disc_cr[2L] - n_lvs) / s_fac
-    mapped_cr <- c(mapped_low, mapped_high)
-    trans_obj <- tree_frame$trans
-    if (!is.null(trans_obj) && !identical(trans_obj$name, "identity") && is.function(trans_obj$inverse)) {
-        inv <- suppressWarnings(trans_obj$inverse(mapped_cr))
-        if (length(inv) == 2L && all(is.finite(inv))) {
-            return(inv)
+    c(mapped_low, mapped_high)
+}
+
+.clone_continuous_scale_with_limits <- function(target_scale, limits, data_axis, flipped = FALSE) {
+    if (!is.null(target_scale) && !isTRUE(target_scale$is_discrete())) {
+        cloned <- if (is.function(target_scale$clone)) target_scale$clone() else target_scale
+        cloned$limits <- limits
+        cloned$expand <- c(0, 0)
+        if (flipped) {
+            cloned <- switch_position(cloned)
         }
+        return(cloned)
     }
-    mapped_cr
+    if (identical(data_axis, "x")) {
+        scale_x_continuous(limits = limits, expand = c(0, 0))
+    } else {
+        scale_y_continuous(limits = limits, expand = c(0, 0))
+    }
 }
 
 
@@ -422,11 +431,15 @@ ggplot_add.axisAlign <- function(object, plot, object_name, ...) {
     if (inherits(plot, 'ggtree')) {
         if (is.numeric(limits)) {
             c_lim <- if (!is.null(continuous_limits)) continuous_limits else limits
-            scale_lim <- if (identical(target_data_axis, "x")) {
-                scale_x_continuous(limits = c_lim, expand = c(0, 0))
-            } else {
-                scale_y_continuous(limits = c_lim, expand = c(0, 0))
+            if (!is.null(target_scale) && !isTRUE(target_scale$is_discrete())) {
+                c_lim <- transform_continuous_limits(target_scale, c_lim)
             }
+            scale_lim <- .clone_continuous_scale_with_limits(
+                target_scale,
+                limits = c_lim,
+                data_axis = target_data_axis,
+                flipped = flipped
+            )
         } else if (!is.null(continuous_limits) &&
                    identical(.ggtree_taxon_axis(plot), object$axis) &&
                    length(limits) == length(get_taxa_order(plot))) {
@@ -435,11 +448,12 @@ ggplot_add.axisAlign <- function(object, plot, object_name, ...) {
             if (!is.null(tree_fr)) {
                 c_lim <- .discrete_cr_to_tree_limits(tree_fr, continuous_limits)
             }
-            scale_lim <- if (identical(target_data_axis, "x")) {
-                scale_x_continuous(limits = c_lim, expand = c(0, 0))
-            } else {
-                scale_y_continuous(limits = c_lim, expand = c(0, 0))
-            }
+            scale_lim <- .clone_continuous_scale_with_limits(
+                target_scale,
+                limits = c_lim,
+                data_axis = target_data_axis,
+                flipped = flipped
+            )
         } else {
             scale_lim <- if (identical(target_data_axis, "x")) {
                 scale_x_discrete(limits = limits, expand = c(0, 0.6))

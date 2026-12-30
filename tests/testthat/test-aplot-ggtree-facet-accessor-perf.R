@@ -247,7 +247,103 @@ test_that("continuous anchor aligns onto discrete target subplot without losing 
     )
 })
 
-test_that("as.patchwork caches ggplot_build calls across multi-track compositions", {
+test_that("transformed ggtree taxon axes (scale_y_reverse, scale_y_log10, scale_y_sqrt, flipped) retain all branches and align NPC coordinates", {
+    skip_if_not_installed("ggtree")
+    skip_if_not_installed("ape")
+
+    set.seed(7)
+    tr <- ape::rtree(6)
+
+    ## 1. Exact reproduction of scale_y_reverse() on rectangular ggtree (both insert_left and insert_right)
+    p_tree_rev <- suppressMessages(ggtree::ggtree(tr, branch.length = "none") + ggplot2::scale_y_reverse())
+    taxa <- ggtree::get_taxa_name(p_tree_rev)
+    p_bar <- ggplot2::ggplot(
+        data.frame(genome = factor(taxa, levels = taxa), score = 1:6),
+        ggplot2::aes(score, genome)
+    ) + ggplot2::geom_col()
+
+    pw_rev <- as.patchwork(insert_left(p_bar, p_tree_rev, width = 0.3))
+    expect_s3_class(patchwork::patchworkGrob(pw_rev), "gtable")
+    gb_tree_rev <- ggplot2::ggplot_build(pw_rev$patches$plots[[1L]])
+    gb_bar_rev <- ggplot2::ggplot_build(pw_rev)
+
+    expect_equal(nrow(gb_tree_rev$data[[1L]]), 11L)
+    expect_equal(unname(gb_tree_rev$layout$panel_params[[1L]]$y$continuous_range), c(-6.45, -0.55), tolerance = 1e-8)
+    expect_equal(unname(gb_bar_rev$layout$panel_params[[1L]]$y$continuous_range), c(0.55, 6.45), tolerance = 1e-8)
+
+    ## Verify exact 1-for-1 NPC y-coordinate parity between reversed tree tips and bar centers
+    tip_df <- p_tree_rev$data[p_tree_rev$data$isTip, c("label", "y")]
+    cr_tr <- gb_tree_rev$layout$panel_params[[1L]]$y$continuous_range
+    cr_br <- gb_bar_rev$layout$panel_params[[1L]]$y$continuous_range
+    bar_lvs <- gb_bar_rev$layout$panel_params[[1L]]$y$limits
+    npc_tree <- (-tip_df$y - cr_tr[1L]) / diff(cr_tr)
+    npc_bar <- (match(tip_df$label, bar_lvs) - cr_br[1L]) / diff(cr_br)
+    expect_equal(npc_tree, npc_bar, tolerance = 1e-10)
+
+    ## Direct ylim2() with transformed ggtree as target preserves scale_y_reverse() and matches unaligned p_bar range [0.40, 6.60] -> [-6.60, -0.40]
+    cr_bar_orig <- ggplot2::ggplot_build(p_bar)$layout$panel_params[[1L]]$y$continuous_range
+    gb_direct_rev <- ggplot2::ggplot_build(suppressMessages(p_tree_rev + ylim2(p_bar)))
+    expect_equal(nrow(gb_direct_rev$data[[1L]]), 11L)
+    expect_equal(
+        unname(gb_direct_rev$layout$panel_params[[1L]]$y$continuous_range),
+        unname(cr_bar_orig - (length(taxa) + 1)),
+        tolerance = 1e-8
+    )
+
+    ## 2. Nonlinear transforms: scale_y_log10() and scale_y_sqrt() never drop tree segments
+    for (tr_fn in list(ggplot2::scale_y_log10, ggplot2::scale_y_sqrt)) {
+        p_tr_nl <- suppressMessages(ggtree::ggtree(tr, branch.length = "none") + tr_fn())
+        pw_nl <- as.patchwork(insert_left(p_bar, p_tr_nl, width = 0.3))
+        expect_s3_class(patchwork::patchworkGrob(pw_nl), "gtable")
+        gb_nl <- ggplot2::ggplot_build(pw_nl$patches$plots[[1L]])
+        expect_equal(nrow(gb_nl$data[[1L]]), 11L)
+        cr_nl <- gb_nl$layout$panel_params[[1L]]$y$continuous_range
+        expect_true(all(is.finite(cr_nl)) && cr_nl[2L] > cr_nl[1L])
+    }
+
+    ## 3. Flipped dendrogram + scale_y_reverse() on taxon axis
+    p_dendro_rev <- suppressMessages(ggtree::ggtree(tr, layout = "dendrogram") + ggplot2::scale_y_reverse())
+    p_bar_x <- ggplot2::ggplot(
+        data.frame(genome = taxa, score = 1:6, stringsAsFactors = FALSE),
+        ggplot2::aes(genome, score)
+    ) + ggplot2::geom_col()
+    pw_drev <- as.patchwork(insert_top(p_bar_x, p_dendro_rev, height = 0.4))
+    expect_s3_class(patchwork::patchworkGrob(pw_drev), "gtable")
+    gb_drev_tree <- ggplot2::ggplot_build(pw_drev$patches$plots[[1L]])
+    gb_drev_bar <- ggplot2::ggplot_build(pw_drev)
+    expect_equal(nrow(gb_drev_tree$data[[1L]]), 11L)
+    expect_equal(unname(gb_drev_tree$layout$panel_params[[1L]]$x$continuous_range), c(-6.45, -0.55), tolerance = 1e-8)
+    expect_equal(unname(gb_drev_bar$layout$panel_params[[1L]]$x$continuous_range), c(0.55, 6.45), tolerance = 1e-8)
+
+    ## 4. 3-panel subset bar (resolution = 2 -> asymmetric cr [0.10, 6.25]) + reversed tree + geom_point:
+    ##    verifies Stage-2 propagation updates narrower geom_point sibling and reversed tree (`y_mapped + 7 == y_disc`)
+    odd_taxa <- gb_bar_rev$layout$panel_params[[1L]]$y$limits[c(1L, 3L, 5L)]
+    p_sub_odd <- ggplot2::ggplot(
+        data.frame(genome = odd_taxa, score = c(2, 4, 6), stringsAsFactors = FALSE),
+        ggplot2::aes(score, genome)
+    ) + ggplot2::geom_col()
+    p_pt_all <- ggplot2::ggplot(
+        data.frame(genome = taxa, val = 1:6, stringsAsFactors = FALSE),
+        ggplot2::aes(val, genome)
+    ) + ggplot2::geom_point()
+    pw_3 <- as.patchwork(p_sub_odd |> insert_left(p_tree_rev, width = 0.3) |> insert_right(p_pt_all, width = 0.3))
+    gb_3_tree <- ggplot2::ggplot_build(pw_3$patches$plots[[1L]])
+    gb_3_pt <- ggplot2::ggplot_build(pw_3$patches$plots[[2L]])
+    gb_3_sub <- ggplot2::ggplot_build(pw_3)
+    expect_equal(nrow(gb_3_tree$data[[1L]]), 11L)
+    expect_equal(
+        unname(gb_3_pt$layout$panel_params[[1L]]$y$continuous_range),
+        unname(gb_3_sub$layout$panel_params[[1L]]$y$continuous_range),
+        tolerance = 1e-8
+    )
+    expect_equal(
+        unname(gb_3_tree$layout$panel_params[[1L]]$y$continuous_range + (length(taxa) + 1)),
+        unname(gb_3_sub$layout$panel_params[[1L]]$y$continuous_range),
+        tolerance = 1e-8
+    )
+})
+
+test_that("as.patchwork caches ggplot_build calls across multi-track and tree-anchor compositions", {
     p_main <- ggplot2::ggplot(mtcars, ggplot2::aes(mpg, disp)) + ggplot2::geom_point()
     p_top <- ggplot2::ggplot(mtcars, ggplot2::aes(mpg)) + ggplot2::geom_histogram(bins = 10)
     p_bot <- ggplot2::ggplot(mtcars, ggplot2::aes(mpg, wt)) + ggplot2::geom_line()
@@ -260,13 +356,37 @@ test_that("as.patchwork caches ggplot_build calls across multi-track composition
         insert_left(p_left, width = 0.2) |>
         insert_right(p_right, width = 0.2)
 
-    build_calls <- 0L
-    orig_build <- ggplot2::ggplot_build
-    trace(ggplot2::ggplot_build, tracer = function() { build_calls <<- build_calls + 1L }, print = FALSE)
+    cnt <- new.env(parent = emptyenv())
+    cnt$n <- 0L
+    trace(ggplot2::ggplot_build, tracer = function() { cnt$n <- cnt$n + 1L }, print = FALSE)
     on.exit(suppressMessages(untrace(ggplot2::ggplot_build)), add = TRUE)
 
     pw <- as.patchwork(ap)
     expect_s3_class(pw, "patchwork")
-    ## 5 subplots -> each built once during alignment (5 builds total, down from 13+ previously)
-    expect_lte(build_calls, 6L)
+    ## 5 subplots -> each built exactly once during alignment (5 builds total, down from 13+ previously)
+    expect_equal(cnt$n, 5L)
+
+    if (requireNamespace("ggtree", quietly = TRUE) && requireNamespace("ape", quietly = TRUE)) {
+        suppressMessages(untrace(ggplot2::ggplot_build))
+        set.seed(11)
+        tr6 <- ape::rtree(6)
+        p_tr6 <- ggtree::ggtree(tr6, layout = "dendrogram")
+        p_b6 <- ggplot2::ggplot(
+            data.frame(g = tr6$tip.label, v = 1:6, stringsAsFactors = FALSE),
+            ggplot2::aes(g, v)
+        ) + ggplot2::geom_col()
+        ap_tr <- insert_top(p_b6, p_tr6, height = 0.4)
+
+        trace(ggplot2::ggplot_build, tracer = function() { cnt$n <- cnt$n + 1L }, print = FALSE)
+        cnt$n <- 0L
+        invisible(ggplot2::ggplot_build(p_tr6))
+        invisible(ggplot2::ggplot_build(p_b6))
+        cost_one_each <- cnt$n
+
+        cnt$n <- 0L
+        pw_tr <- as.patchwork(ap_tr)
+        expect_s3_class(pw_tr, "patchwork")
+        ## 2 subplots (small-N dendrogram + full discrete bar) -> each built once (0 extra rebuilds!)
+        expect_equal(cnt$n, cost_one_each)
+    }
 })
