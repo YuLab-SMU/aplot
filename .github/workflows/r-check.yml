@@ -28,7 +28,7 @@ jobs:
           r: auto
           cont: bioconductor/bioconductor_docker:devel
           rspm: https://packagemanager.rstudio.com/cran/__linux__/latest/release
-        - os: macOS-latest
+        - os: macos-15-intel
           bioc: release
           r: auto
           cont: ~

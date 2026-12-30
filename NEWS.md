@@ -1,4 +1,6 @@
-# aplot 0.3.2.003
+# aplot 0.3.2.004
+
++ run the macOS CI job on `macos-15-intel` to avoid GitHub-hosted arm64 runner capacity cancellations (2026-12-30, Wed)
 
 + declare `ape` and `ggnewscale` in `Suggests` (test dependencies), and drop redundant rendering smoke tests; strengthen the #40 alignment test to assert tree taxon limits (2026-12-30, Wed)
 
