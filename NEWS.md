@@ -1,4 +1,6 @@
-# aplot 0.3.2.004
+# aplot 0.3.2.005
+
++ bump the CI R package cache to `cache-v2` so the macOS Intel job does not restore arm64 binaries (2026-12-30, Wed)
 
 + run the macOS CI job on `macos-15-intel` to avoid GitHub-hosted arm64 runner capacity cancellations (2026-12-30, Wed)
 
