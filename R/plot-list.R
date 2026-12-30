@@ -116,8 +116,11 @@ plot_list2 <- function(gglist = NULL,
                     )
 
     if (!is.null(tag_levels) || !is.null(labels)) {
-        pt <- ggplot_build(p)$plot$theme$plot.tag
-        if (is.null(pt)){
+        pt <- p$theme$plot.tag
+        if (is.null(pt)) {
+            pt <- ggplot2::theme_get()$plot.tag
+        }
+        if (is.null(pt) || inherits(pt, "element_blank")) {
             pt <- ggplot2::element_text()
         }
         pt$size <- tag_size
@@ -127,11 +130,10 @@ plot_list2 <- function(gglist = NULL,
     return(p)
 }
 
-##' @importFrom ggplot2 is.ggplot
 ##' @importFrom ggfun is.ggbreak
 all_ggplot <- function(gglist) {
     for (i in seq_along(gglist)) {
-        if (!is.ggplot(gglist[[i]])) {
+        if (!.is_ggplot(gglist[[i]])) {
             return(FALSE)
         #} else if (inherits(gglist[[i]], 'patchwork')) {
         #    return(FALSE)
