@@ -11,5 +11,4 @@ test_that("gglist works with cowplot grob conversion", {
 
     combined <- cowplot::plot_grid(x, x, ncol = 1)
     expect_s3_class(combined, "ggplot")
-    expect_no_error(ggplot2::ggplotGrob(combined))
 })

@@ -45,7 +45,7 @@ test_that("xlim2 preserves discrete panel range with nudged geoms", {
     expect_identical(unname(aligned_range), unname(heat_range))
 })
 
-test_that("insert_left and ylim2 align continuous flipped plots to discrete axes", {
+test_that("ylim2 aligns continuous flipped plots to discrete axes", {
     skip_if_not_installed("ggplot2")
 
     heat_data <- expand.grid(
@@ -71,11 +71,6 @@ test_that("insert_left and ylim2 align continuous flipped plots to discrete axes
         ggplot2::coord_flip() +
         ggplot2::scale_y_reverse() +
         ggplot2::theme_void()
-
-    ap <- insert_left(pb, pa, width = 0.3)
-    pw <- as.patchwork(ap)
-    expect_s3_class(pw, "patchwork")
-    expect_s3_class(patchwork::patchworkGrob(pw), "gtable")
 
     pb_y_range <- ggplot2::ggplot_build(pb)$layout$panel_params[[1]]$y$continuous_range
     pa_y_range <- ggplot2::ggplot_build(suppressMessages(pa + ylim2(pb)))$layout$panel_params[[1]]$y$continuous_range

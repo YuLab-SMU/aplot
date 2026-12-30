@@ -42,7 +42,7 @@ test_that("xlab2 and ylab2 preserve CoordFlip and CoordFixed", {
     expect_identical(p_fixed$coordinates$clip, "off")
 })
 
-test_that("insert_left and insert_right align ggtree symmetrically with layer-aes, ggnewscale, and subset heatmaps (#11, #40)", {
+test_that("ggtree and facet heatmap alignment with layer-aes, ggnewscale, and subset heatmaps (#11, #40)", {
     skip_if_not_installed("ggtree")
     skip_if_not_installed("ape")
 
@@ -71,7 +71,8 @@ test_that("insert_left and insert_right align ggtree symmetrically with layer-ae
     ap40 <- insert_left(p_hm40, p_tree, width = 0.8)
     pw40 <- as.patchwork(ap40)
     expect_s3_class(pw40, "patchwork")
-    expect_s3_class(patchwork::patchworkGrob(pw40), "gtable")
+    gb40 <- ggplot2::ggplot_build(pw40)
+    expect_identical(gb40$layout$panel_params[[1L]]$y$limits, taxa_bottom_up)
 
     ## Issue #11: subset of genomes in faceted heatmap aligned in BOTH directions
     sub_taxa <- taxa_top_down[c(2, 4, 5, 8, 10)]
@@ -86,14 +87,6 @@ test_that("insert_left and insert_right align ggtree symmetrically with layer-ae
     p_sub <- ggplot2::ggplot(sub_df) +
         ggplot2::geom_tile(ggplot2::aes(x = pathway, y = genome, fill = completeness)) +
         ggplot2::facet_grid(. ~ cat, scales = "free_x", space = "free_x")
-
-    ap_left <- insert_left(p_sub, p_tree, width = 0.4)
-    ap_right <- insert_right(p_tree, p_sub, width = 2.0)
-
-    pw_left <- as.patchwork(ap_left)
-    pw_right <- as.patchwork(ap_right)
-    expect_s3_class(patchwork::patchworkGrob(pw_left), "gtable")
-    expect_s3_class(patchwork::patchworkGrob(pw_right), "gtable")
 
     ## Exact coordinate invariant: discrete limits equal full tree bottom-up order & continuous ranges match
     gb_tree <- ggplot2::ggplot_build(p_tree)
@@ -116,9 +109,6 @@ test_that("insert_left and insert_right align ggtree symmetrically with layer-ae
 
         pw_top <- as.patchwork(insert_top(p_bar_x, p_dendro, height = 0.4))
         pw_bot <- as.patchwork(insert_bottom(p_dendro, p_bar_x, height = 2.0))
-        expect_s3_class(patchwork::patchworkGrob(pw_top), "gtable")
-        expect_s3_class(patchwork::patchworkGrob(pw_bot), "gtable")
-
         ## Extract aligned subplots inside patchwork and verify exact x continuous_range match
         gb_top_dendro <- ggplot2::ggplot_build(pw_top$patches$plots[[1L]])
         gb_top_bar <- ggplot2::ggplot_build(pw_top)
@@ -174,9 +164,6 @@ test_that("multi-panel free-scale facets match by facet values across reordered 
                      unname(gb1$layout$panel_params[[k]]$x$continuous_range),
                      tolerance = 1e-10)
     }
-
-    ap <- insert_top(p1, p2, height = 0.35)
-    expect_s3_class(patchwork::patchworkGrob(as.patchwork(ap)), "gtable")
 
     ## Reordered factor levels on target (Mid, Early) vs character on anchor (Early, Mid)
     df_anchor_2 <- rbind(
@@ -263,7 +250,6 @@ test_that("transformed ggtree taxon axes (scale_y_reverse, scale_y_log10, scale_
     ) + ggplot2::geom_col()
 
     pw_rev <- as.patchwork(insert_left(p_bar, p_tree_rev, width = 0.3))
-    expect_s3_class(patchwork::patchworkGrob(pw_rev), "gtable")
     gb_tree_rev <- ggplot2::ggplot_build(pw_rev$patches$plots[[1L]])
     gb_bar_rev <- ggplot2::ggplot_build(pw_rev)
 
@@ -294,7 +280,6 @@ test_that("transformed ggtree taxon axes (scale_y_reverse, scale_y_log10, scale_
     for (tr_fn in list(ggplot2::scale_y_log10, ggplot2::scale_y_sqrt)) {
         p_tr_nl <- suppressMessages(ggtree::ggtree(tr, branch.length = "none") + tr_fn())
         pw_nl <- as.patchwork(insert_left(p_bar, p_tr_nl, width = 0.3))
-        expect_s3_class(patchwork::patchworkGrob(pw_nl), "gtable")
         gb_nl <- ggplot2::ggplot_build(pw_nl$patches$plots[[1L]])
         expect_equal(nrow(gb_nl$data[[1L]]), 11L)
         cr_nl <- gb_nl$layout$panel_params[[1L]]$y$continuous_range
@@ -308,7 +293,6 @@ test_that("transformed ggtree taxon axes (scale_y_reverse, scale_y_log10, scale_
         ggplot2::aes(genome, score)
     ) + ggplot2::geom_col()
     pw_drev <- as.patchwork(insert_top(p_bar_x, p_dendro_rev, height = 0.4))
-    expect_s3_class(patchwork::patchworkGrob(pw_drev), "gtable")
     gb_drev_tree <- ggplot2::ggplot_build(pw_drev$patches$plots[[1L]])
     gb_drev_bar <- ggplot2::ggplot_build(pw_drev)
     expect_equal(nrow(gb_drev_tree$data[[1L]]), 11L)

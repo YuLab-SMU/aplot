@@ -1,4 +1,6 @@
-# aplot 0.3.2.002
+# aplot 0.3.2.003
+
++ declare `ape` and `ggnewscale` in `Suggests` (test dependencies), and drop redundant rendering smoke tests; strengthen the #40 alignment test to assert tree taxon limits (2026-12-30, Wed)
 
 + generalize bidirectional `ggtree` / discrete axis alignment (including `dendrogram`, transformed tree taxon axes such as `scale_y_reverse()` / `scale_y_log10()`, and layer-level `aes()`), match free-scale facets by facet key values, fix integer/NA subscript accessors, cache `ggplot_build()` per subplot without redundant tree-sibling rebuilds, and defer `insert_*()` factor alignment to `as.patchwork()` so `ap[[i]]` and `align = "none"` preserve original subplots (2026-12-30, Wed, #11, #21, #40, #55)
 
@@ -167,4 +169,3 @@
   + insert_top()
   + insert_bottom()
   + user can use `ggsave` to export the `aplot` object to a figure (e.g. png, pdf)
-
