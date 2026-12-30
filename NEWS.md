@@ -1,4 +1,6 @@
-# aplot 0.3.2.006
+# aplot 0.3.2.007
+
++ switch the macOS CI job back to arm64 (`macos-latest`) with a dedicated `cache-v3` (2026-12-30, Wed)
 
 + use `cache-v2` for the macOS Intel CI job only, keeping Linux/Windows on `cache-v1` so the Intel job does not restore arm64 binaries (2026-12-30, Wed)
 

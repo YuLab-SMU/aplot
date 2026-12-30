@@ -29,12 +29,12 @@ jobs:
           cont: bioconductor/bioconductor_docker:devel
           rspm: https://packagemanager.rstudio.com/cran/__linux__/latest/release
           cache_version: cache-v1
-        - os: macos-15-intel
+        - os: macos-latest
           bioc: release
           r: auto
           cont: ~
           rspm: ~
-          cache_version: cache-v2
+          cache_version: cache-v3
         - os: windows-latest
           bioc: release
           r: auto
