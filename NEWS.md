@@ -1,4 +1,6 @@
-# aplot 0.3.2.005
+# aplot 0.3.2.006
+
++ use `cache-v2` for the macOS Intel CI job only, keeping Linux/Windows on `cache-v1` so the Intel job does not restore arm64 binaries (2026-12-30, Wed)
 
 + bump the CI R package cache to `cache-v2` so the macOS Intel job does not restore arm64 binaries (2026-12-30, Wed)
 
